@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>El Auditor del Millón de Pesos - G&M</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- html2pdf.js para generar el PDF real -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Montserrat', sans-serif; background-color: #f3f4f6; }
+        .glass-panel { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.2); }
+        .gradient-header { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%); color: white; }
+        .section-title { border-left: 5px solid #1e3a8a; padding-left: 10px; color: #1e3a8a; font-weight: 700; }
+        .input-std { width: 100%; border: 1px solid #d1d5db; padding: 0.5rem; border-radius: 0.375rem; transition: border-color 0.2s; }
+        .input-std:focus { outline: none; border-color: #2563eb; ring: 2px solid #2563eb; }
+        .slider-thumb::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; background: #1e3a8a; cursor: pointer; border-radius: 50%; }
+        .card-result { transition: transform 0.2s; }
+        .card-result:hover { transform: translateY(-5px); }
+
+        /* Estilos específicos para cuando se genera el PDF */
+        .pdf-mode .no-print, .pdf-mode #btn-print, .pdf-mode .slider-thumb { display: none !important; }
+        .pdf-mode input, .pdf-mode select { 
+            border: none !important; 
+            background: transparent !important;
+            padding: 0 !important;
+            appearance: none;
+        }
+        
+        /* CORRECCIÓN HOJAS NEGRAS: Eliminar filtros y forzar fondos blancos sólidos */
+        .pdf-mode body {
+            background-color: #ffffff !important;
+            font-size: 10px !important; /* Texto más pequeño para que quepa todo */
+        }
+        .pdf-mode .glass-panel {
+            background: #ffffff !important;
+            backdrop-filter: none !important; /* Vital para evitar bloques negros */
+            box-shadow: none !important;
+            border: 1px solid #cccccc !important;
+            padding: 10px !important; /* Menos relleno */
+            margin-bottom: 10px !important; /* Menos margen entre secciones */
+        }
+        .pdf-mode .gradient-header {
+            background: #1e3a8a !important; /* Color sólido en vez de gradiente complejo si falla */
+            padding: 10px 0 !important;
+        }
+        .pdf-mode h1 { font-size: 18px !important; margin-bottom: 2px !important; }
+        .pdf-mode h2 { font-size: 14px !important; margin-bottom: 5px !important; }
+        .pdf-mode h3, .pdf-mode h4 { font-size: 12px !important; }
+        .pdf-mode .input-std { padding: 2px !important; font-size: 10px !important; height: auto !important; }
+        
+        /* Ajuste crítico para la gráfica en PDF */
+        .pdf-mode canvas {
+            max-height: 200px !important; /* Limitar altura para que no se corte */
+            width: 100% !important;
+        }
+        .pdf-mode .grid { gap: 0.5rem !important; } /* Reducir espacios entre columnas */
+        .pdf-mode .py-8 { padding-top: 1rem !important; padding-bottom: 1rem !important; }
+        .pdf-mode footer { padding-top: 1rem !important; margin-top: 1rem !important; font-size: 8px !important; }
+    </style>
+</head>
+<body class="text-slate-800" id="content-to-print">
+
+    <!-- Header -->
+    <header class="gradient-header py-8 shadow-lg">
+        <div class="container mx-auto px-4 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="text-center md:text-left">
+                <h1 class="text-3xl md:text-5xl font-bold mb-2">EL AUDITOR DEL MILLÓN</h1>
+                <p class="text-blue-200 text-lg">Ingeniería Financiera & Estrategia Patrimonial 2026</p>
+            </div>
+            
+            <!-- Botón de Descarga PDF -->
+            <button id="btn-print" onclick="descargarPDF()" class="bg-white text-blue-900 px-6 py-3 rounded-full font-bold shadow-lg hover:bg-blue-50 transition flex items-center gap-2 border-2 border-blue-600 cursor-pointer z-50">
+                <i class="fas fa-file-pdf"></i> <span id="btn-text">Descargar PDF</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="container mx-auto px-4 py-8 space-y-8">
+
+        <!-- 1. Datos Personales e Ingresos -->
+        <section class="glass-panel p-6 rounded-xl shadow-md" id="sec-personal">
+            <h2 class="text-2xl mb-6 section-title">1. Perfil del Cliente</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div>
+                    <label class="block text-sm font-semibold mb-1">Nombre Completo</label>
+                    <input type="text" id="nombre" class="input-std" placeholder="Cliente VIP">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold mb-1">Edad Actual</label>
+                    <input type="number" id="edad" class="input-std" value="30" min="18" max="64">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold mb-1">Correo Electrónico</label>
+                    <input type="email" id="email" class="input-std" placeholder="cliente@email.com">
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold mb-1">¿Tiene Dependientes?</label>
+                    <select id="dependientes" class="input-std">
+                        <option value="no">No</option>
+                        <option value="si">Sí</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="mt-6 border-t pt-6 border-gray-200">
+                <h3 class="text-lg font-semibold text-blue-900 mb-4">Análisis de Ingreso & ISR (Tablas 2026)</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Ingreso Bruto (Periodo)</label>
+                        <div class="relative">
+                            <span class="absolute left-3 top-2 text-gray-500">$</span>
+                            <input type="number" id="ingreso" class="input-std pl-8" placeholder="0.00">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold mb-1">Periodicidad</label>
+                        <select id="periodicidad" class="input-std">
+                            <option value="mensual">Mensual</option>
+                            <option value="quincenal">Quincenal</option>
+                            <option value="semanal">Semanal</option>
+                            <option value="diario">Diario</option>
+                        </select>
+                    </div>
+                    <div class="bg-blue-50 p-4 rounded-lg border border-blue-100">
+                        <div class="flex justify-between text-sm mb-1">
+                            <span>Ingreso Periodo:</span>
+                            <span id="res-ingreso-periodo" class="font-bold">$0.00</span>
+                        </div>
+                        <div class="flex justify-between text-sm mb-1 text-red-600">
+                            <span>ISR Retenido (Periodo):</span>
+                            <span id="res-isr" class="font-bold">-$0.00</span>
+                        </div>
+                        <div class="flex justify-between text-lg font-bold text-green-700 border-t border-blue-200 mt-2 pt-1">
+                            <span>Neto a Recibir:</span>
+                            <span id="res-neto">$0.00</span>
+                        </div>
+                        <div class="text-xs text-gray-500 mt-1 text-right">
+                            Total ISR pagado a los 65 años: <br>
+                            <span id="res-proy-65" class="font-bold text-red-800">$0.00</span>
+                        </div>
+                        <!-- Campo oculto para cálculos anuales -->
+                        <span id="hidden-neto-mensual" class="hidden">0</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Flujo de Efectivo -->
+        <section class="glass-panel p-6 rounded-xl shadow-md" id="sec-flujo">
+            <h2 class="text-2xl mb-6 section-title">2. Flujo de Ingresos y Gastos (Mensual)</h2>
+            <p class="text-xs text-gray-500 mb-4">*Calculado sobre el ingreso mensualizado estimado.</p>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <!-- Gastos Fijos -->
+                <div class="space-y-3">
+                    <h3 class="font-bold text-gray-700 border-b pb-2">Gastos Fijos</h3>
+                    <div class="flex justify-between items-center"><label class="text-sm">Vivienda (Renta/Hipoteca)</label><input type="number" class="w-24 input-std text-right input-gasto" placeholder="0"></div>
+                    <div class="flex justify-between items-center"><label class="text-sm">Servicios (Luz, Agua, Gas)</label><input type="number" class="w-24 input-std text-right input-gasto" placeholder="0"></div>
+                    <div class="flex justify-between items-center"><label class="text-sm">Seguros / Educación</label><input type="number" class="w-24 input-std text-right input-gasto" placeholder="0"></div>
+                    <div class="flex justify-between items-center"><label class="text-sm">Internet / Celular</label><input type="number" class="w-24 input-std text-right input-gasto" placeholder="0"></div>
+                </div>
+
+                <!-- Gastos Variables -->
+                <div class="space-y-3">
+                    <h3 class="font-bold text-gray-700 border-b pb-2">Variables</h3>
+                    <div class="flex justify-between items-center"><label class="text-sm">Alimentos / Despensa</label><input type="number" class="w-24 input-std text-right input-gasto" placeholder="0"></div>
+                    <div class="flex justify-between items-center"><label class="text-sm">Gasolina / Transporte</label><input type="number" class="w-24 input-std text-right input-gasto" placeholder="0"></div>
+                    <div class="flex justify-between items-center"><label class="text-sm">Salud / Ropa</label><input type="number" class="w-24 input-std text-right input-gasto" placeholder="0"></div>
+                    <div class="flex justify-between items-center"><label class="text-sm">Diversión / Ocio</label><input type="number" class="w-24 input-std text-right input-gasto" placeholder="0"></div>
+                </div>
+
+                <!-- Gastos Hormiga -->
+                <div class="space-y-3 bg-red-50 p-4 rounded-lg border border-red-100">
+                    <h3 class="font-bold text-red-700 border-b border-red-200 pb-2">Gastos Hormiga 🐜</h3>
+                    <div class="flex justify-between items-center"><label class="text-sm">Tienditas (Oxxo/7Eleven)</label><input type="number" class="w-24 input-std text-right input-hormiga" placeholder="0"></div>
+                    <div class="flex justify-between items-center"><label class="text-sm">Café / Postres</label><input type="number" class="w-24 input-std text-right input-hormiga" placeholder="0"></div>
+                    <div class="flex justify-between items-center"><label class="text-sm">Propinas / Taxis app</label><input type="number" class="w-24 input-std text-right input-hormiga" placeholder="0"></div>
+                    <div class="flex justify-between items-center"><label class="text-sm">Suscripciones olvidadas</label><input type="number" class="w-24 input-std text-right input-hormiga" placeholder="0"></div>
+                    <div class="mt-4 pt-2 border-t border-red-200 flex justify-between font-bold text-red-800">
+                        <span>TOTAL HORMIGA:</span>
+                        <span id="total-hormiga">$0.00</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Resumen Capacidad -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mt-8">
+                <div class="bg-gray-100 p-4 rounded-lg">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="font-semibold text-gray-700">Capacidad de Ahorro Teórica:</span>
+                        <span id="capacidad-ahorro" class="font-bold text-xl text-blue-700">$0.00</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="font-semibold text-gray-700">Capacidad de Ahorro REAL:</span>
+                        <div class="relative w-32">
+                            <span class="absolute left-2 top-1 text-gray-500">$</span>
+                            <input type="number" id="ahorro-real" class="input-std pl-6 py-1 text-right font-bold" placeholder="0">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-indigo-50 p-4 rounded-lg border border-indigo-100">
+                    <label class="block text-sm font-semibold mb-2 text-indigo-900">¿Y si le bajo a los gastos hormiga?</label>
+                    <input type="range" id="slider-hormiga" min="0" max="100" value="0" class="w-full h-2 bg-indigo-200 rounded-lg appearance-none cursor-pointer">
+                    <div class="flex justify-between text-xs mt-1 text-indigo-700">
+                        <span class="no-print">0%</span>
+                        <span id="label-slider-hormiga" class="font-bold">Reducción: 0% ($0 extra)</span>
+                        <span class="no-print">100%</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="mt-4">
+                 <label class="block text-sm font-semibold mb-2 text-green-800">Si invirtiera, no me quitaría el sueño ($1,500 - $15,000):</label>
+                 <input type="range" id="slider-comfort" min="1500" max="15000" step="500" value="1500" class="w-full h-2 bg-green-200 rounded-lg appearance-none cursor-pointer">
+                 <div class="text-center font-bold text-green-700 mt-2 text-xl" id="val-slider-comfort">$1,500</div>
+            </div>
+        </section>
+
+        <!-- 3. Auditoría de Blindaje -->
+        <section class="glass-panel p-6 rounded-xl shadow-md" id="sec-blindaje">
+            <h2 class="text-2xl mb-6 section-title">3. Auditoría: Blindaje vs Vulnerabilidad</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-700">
+                            <th class="p-3 rounded-tl-lg">Concepto</th>
+                            <th class="p-3">Necesidad (Ideal)</th>
+                            <th class="p-3">Actual / Beneficio Plan</th>
+                            <th class="p-3 rounded-tr-lg">Estatus</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-200">
+                        <tr>
+                            <td class="p-3 font-semibold"><i class="fas fa-heartbeat text-red-500 mr-2"></i> Protección Vida</td>
+                            <td class="p-3 text-gray-600" id="ideal-vida">$0.00 (10 años ingreso)</td>
+                            <td class="p-3">
+                                <input type="text" id="actual-vida" class="input-std w-32 text-right bg-blue-50 font-bold text-blue-800" readonly placeholder="0">
+                                <div class="text-xs text-blue-600 mt-1">Beneficio Plan Activo</div>
+                            </td>
+                            <td class="p-3" id="status-vida"><span class="bg-yellow-100 text-yellow-800 text-xs px-2 py-1 rounded">Vulnerable</span></td>
+                        </tr>
+                        <tr>
+                            <td class="p-3 font-semibold"><i class="fas fa-wheelchair text-blue-500 mr-2"></i> Invalidez Total</td>
+                            <td class="p-3 text-gray-600" id="ideal-invalidez">$0.00 (10 años ingreso)</td>
+                            <td class="p-3">
+                                <input type="text" id="actual-invalidez" class="input-std w-32 text-right bg-blue-50 font-bold text-blue-800" readonly placeholder="0">
+                                <div class="text-xs text-blue-600 mt-1">Beneficio Plan Activo</div>
+                            </td>
+                            <td class="p-3" id="status-invalidez"><span class="bg-yellow-100 text-yellow-800 text-xs px-2 py-1 rounded">Vulnerable</span></td>
+                        </tr>
+                        <tr>
+                            <td class="p-3 font-semibold"><i class="fas fa-hospital text-green-500 mr-2"></i> Gastos Médicos (SGMM)</td>
+                            <td class="p-3 text-gray-600">$2,500,000 (Mínimo)</td>
+                            <td class="p-3"><input type="number" id="actual-sgmm" class="input-std w-32 text-right" placeholder="0"></td>
+                            <td class="p-3" id="status-sgmm"><span class="bg-yellow-100 text-yellow-800 text-xs px-2 py-1 rounded">Vulnerable</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <div class="mt-6 bg-slate-50 p-4 rounded-lg">
+                <h4 class="font-bold mb-3 text-slate-700">Meta Específica</h4>
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <input type="text" class="input-std" placeholder="Nombre de Meta (ej. Casa)">
+                    <input type="number" id="meta-necesario" class="input-std" placeholder="Monto Necesario">
+                    <input type="number" id="meta-acumulado" class="input-std" placeholder="Ya tengo...">
+                    <div class="flex items-center font-bold text-red-600">
+                        Faltante: <span id="meta-faltante" class="ml-2">$0.00</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. Proyecto de Inversión -->
+        <section class="glass-panel p-6 rounded-xl shadow-md border-t-4 border-green-500" id="sec-inversion">
+            <h2 class="text-2xl mb-6 section-title text-green-700">4. Proyecto de Inversión Estratégica</h2>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+                <!-- Controles -->
+                <div class="lg:col-span-1 space-y-6">
+                    <div>
+                        <label class="block font-bold mb-2 text-gray-700">Aportación Mensual Inicial</label>
+                        <input type="range" id="inv-monto" min="1500" max="15000" step="100" value="3000" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer slider-thumb">
+                        <div class="text-3xl font-bold text-center text-blue-900 mt-2" id="label-inv-monto">$3,000</div>
+                        <p class="text-xs text-center text-blue-500 mt-1">Protección automática: <span id="label-proteccion-plan" class="font-bold">$1,034,000</span></p>
+                    </div>
+
+                    <!-- Selector de Rendimiento -->
+                    <div class="bg-yellow-50 p-4 rounded border border-yellow-200">
+                        <label class="block font-bold mb-2 text-yellow-800">Rendimiento Anual Esperado</label>
+                        <input type="range" id="inv-tasa" min="6" max="12" step="0.5" value="10" class="w-full h-2 bg-yellow-200 rounded-lg appearance-none cursor-pointer slider-thumb">
+                        <div class="flex justify-between text-sm mt-1">
+                            <span class="no-print">6%</span>
+                            <span id="label-inv-tasa" class="font-bold text-xl text-yellow-900">10%</span>
+                            <span class="no-print">12%</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block font-bold mb-2 text-gray-700">Plazo del Plan (Años)</label>
+                        <select id="inv-plazo" class="input-std font-bold text-lg">
+                            <option value="5">5 Años</option>
+                            <option value="10">10 Años</option>
+                            <option value="15">15 Años</option>
+                            <option value="20" selected>20 Años</option>
+                            <option value="25">25 Años</option>
+                        </select>
+                    </div>
+
+                    <div class="bg-white p-4 rounded shadow-sm border border-gray-200">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="font-bold text-gray-700">Deducibilidad ISR</span>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="check-deducir" class="sr-only peer">
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-green-600"></div>
+                            </label>
+                        </div>
+                        <p class="text-xs text-gray-500 mb-2">Si activas, se reinvierte el 20% anual recuperado.</p>
+                        <div id="info-deducir" class="hidden">
+                            <div class="text-green-700 font-bold text-sm text-center bg-green-50 p-2 rounded mb-2">
+                                ¡Reinversión de devolución activada!
+                            </div>
+                            <!-- Desglose Fiscal -->
+                            <div id="info-deducir-stats" class="p-2 bg-green-100 rounded border border-green-200 text-xs">
+                                <div class="flex justify-between mb-1">
+                                    <span class="text-gray-600">ISR Total Retenido (Plazo):</span>
+                                    <span id="stat-isr-total" class="font-bold text-red-600">$0.00</span>
+                                </div>
+                                <div class="flex justify-between mb-1">
+                                    <span class="text-gray-600">Recuperación ISR (Capital):</span>
+                                    <span id="stat-isr-recuperado" class="font-bold text-green-700">$0.00</span>
+                                </div>
+                                <div class="flex justify-between border-t border-green-300 pt-1 mt-1">
+                                    <span class="font-bold text-gray-700">Eficiencia Fiscal:</span>
+                                    <span id="stat-isr-eficiencia" class="font-bold text-blue-800">0%</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Caja Fuerte -->
+                    <div class="bg-gray-800 text-white p-4 rounded-lg">
+                        <h4 class="font-bold flex items-center mb-3"><i class="fas fa-lock mr-2 text-yellow-400"></i> Caja Fuerte</h4>
+                        <div class="grid grid-cols-2 gap-2 mb-2">
+                            <div>
+                                <label class="text-xs text-gray-400">Ahorro Extra</label>
+                                <input type="number" id="caja-monto" class="input-std bg-gray-700 text-white border-gray-600" value="0" min="500">
+                            </div>
+                            <div>
+                                <label class="text-xs text-gray-400">Meses</label>
+                                <input type="number" id="caja-meses" class="input-std bg-gray-700 text-white border-gray-600" value="12">
+                            </div>
+                        </div>
+                        <div class="text-right text-xs text-yellow-400 font-bold">
+                            Resultado (6.5%): <span id="res-caja">$0.00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Gráfica -->
+                <div class="lg:col-span-2 bg-white p-2 rounded-lg shadow border border-gray-200">
+                    <canvas id="financialChart" height="250"></canvas>
+                </div>
+            </div>
+
+            <!-- Resultados Numéricos -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                <div class="bg-blue-600 text-white p-4 rounded-lg card-result shadow-lg">
+                    <div class="text-sm opacity-80">Aportación Neta Cliente</div>
+                    <div class="text-2xl font-bold" id="res-aportacion">$0.00</div>
+                    <div class="text-xs mt-1">Lo que sale de tu bolsa</div>
+                </div>
+                <div class="bg-green-600 text-white p-4 rounded-lg card-result shadow-lg">
+                    <div class="text-sm opacity-80">Ganancias Generadas</div>
+                    <div class="text-2xl font-bold" id="res-ganancia">$0.00</div>
+                    <div class="text-xs mt-1">Interés Compuesto Total</div>
+                </div>
+                <div class="bg-purple-600 text-white p-4 rounded-lg card-result shadow-lg">
+                    <div class="text-sm opacity-80">Fondo Especial de Bonos</div>
+                    <div class="text-2xl font-bold" id="res-bonos">$0.00</div>
+                    <div class="text-xs mt-1">Bonos + Reinversiones + Sus Rendimientos</div>
+                </div>
+                <div class="bg-gray-900 text-white p-4 rounded-lg card-result shadow-lg border-2 border-yellow-400">
+                    <div class="text-sm text-yellow-400 font-bold">TOTAL PROYECTADO</div>
+                    <div class="text-3xl font-bold" id="res-total">$0.00</div>
+                    <div class="text-xs mt-1 text-gray-400">A los 65 años</div>
+                </div>
+            </div>
+
+            <!-- Detalle del Fondo Especial -->
+            <div class="bg-white border border-purple-200 rounded-lg p-4 mb-8 shadow-sm">
+                <h4 class="font-bold text-purple-800 mb-3 border-b border-purple-100 pb-2"><i class="fas fa-list-ul mr-2"></i> Desglose del Fondo Especial (Capital + Rendimientos)</h4>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                    <div class="flex justify-between items-center bg-purple-50 p-2 rounded">
+                        <span>Bonos (Lealtad y Año 10):</span>
+                        <span id="detalle-bonos" class="font-bold text-purple-900">$0.00</span>
+                    </div>
+                    <div class="flex justify-between items-center bg-green-50 p-2 rounded">
+                        <span>Reinversión ISR:</span>
+                        <span id="detalle-deduccion" class="font-bold text-green-900">$0.00</span>
+                    </div>
+                    <div class="flex justify-between items-center bg-red-50 p-2 rounded">
+                        <span>Rescate Gasto Hormiga:</span>
+                        <span id="detalle-hormiga" class="font-bold text-red-900">$0.00</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pensión -->
+            <div class="bg-gradient-to-r from-gray-100 to-white border-l-4 border-blue-800 p-6 rounded shadow-sm">
+                <h3 class="text-xl font-bold text-blue-900 mb-4">Proyección de Retiro</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="text-center">
+                        <div class="text-gray-500 text-sm">Pensión Mensual Estimada (Factor 0.0056)</div>
+                        <div class="text-4xl font-bold text-gray-800 mt-2" id="res-pension">$0.00</div>
+                    </div>
+                    <div class="text-center border-l border-gray-300">
+                        <div class="text-gray-500 text-sm">Pensión a Valor Presente (Poder Adquisitivo Hoy)</div>
+                        <div class="text-4xl font-bold text-green-700 mt-2" id="res-pension-vp">$0.00</div>
+                        <div class="text-xs text-gray-400">Aprox. / 3</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 text-white pt-12 pb-6 mt-12">
+        <div class="container mx-auto px-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-12 text-center md:text-left">
+                <div>
+                    <h4 class="font-bold text-lg mb-4 text-blue-400">CONTACTO</h4>
+                    <p class="mb-2"><i class="fab fa-whatsapp mr-2 text-green-400"></i> 81 1313 1496</p>
+                    <p><i class="fab fa-whatsapp mr-2 text-green-400"></i> 98 1158 7096</p>
+                </div>
+                <div class="text-center">
+                    <h4 class="font-bold text-lg mb-4 text-pink-400">SÍGUENOS</h4>
+                    <div class="flex justify-center space-x-4">
+                        <a href="#" class="hover:text-pink-500 transition"><i class="fab fa-instagram fa-2x"></i></a>
+                        <a href="#" class="hover:text-red-500 transition"><i class="fab fa-youtube fa-2x"></i></a>
+                        <a href="#" class="hover:text-blue-500 transition"><i class="fas fa-globe fa-2x"></i></a>
+                    </div>
+                    <div class="text-sm mt-3 text-gray-400">
+                        @firma_gm | @vegatitodela<br>
+                        @finanzas_con_amor | @lanetasinfiltros
+                    </div>
+                </div>
+                <div class="text-center md:text-right">
+                    <h4 class="font-bold text-lg mb-4 text-blue-400">G&M TU DESPACHO</h4>
+                    <p class="text-sm text-gray-400">Consultoría Financiera Especializada</p>
+                    <p class="text-sm text-gray-400">www.firmagm.com</p>
+                </div>
+            </div>
+
+            <div class="border-t border-gray-700 pt-8 pb-8">
+                <div class="text-center mb-8">
+                    <h3 class="text-2xl font-bold mb-2">¡GRACIAS POR TU PREFERENCIA!</h3>
+                    <p class="text-gray-400">CONTAMOS CON TU RECOMENDACIÓN</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-12 mt-12">
+                    <div class="text-center">
+                        <div class="border-b border-gray-500 w-3/4 mx-auto mb-2"></div>
+                        <p class="font-bold">ING. MIGUEL H. DE LA VEGA S.</p>
+                        <p class="text-xs text-gray-400">CONSULTOR EN INGENIERÍA FINANCIERA</p>
+                    </div>
+                    <div class="text-center">
+                        <div class="border-b border-gray-500 w-3/4 mx-auto mb-2"></div>
+                        <p class="font-bold">MTRA. GIZETH RAMIREZ Z.</p>
+                        <p class="text-xs text-gray-400">CONSULTOR EN INGENIERÍA FINANCIERA</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="text-center text-xs text-gray-600 mt-8">
+                "Todos los derechos reservados, uso exclusivo de G&M Despacho de Seguros, Fianzas e Inversiones Globales" 2026
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // --- 1. CONFIGURACIÓN Y UTILIDADES ---
+        const formatMoney = (amount) => {
+            return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(amount);
+        };
+
+        const parseMoney = (str) => {
+            return Number(str.replace(/[^0-9.-]+/g,"")) || 0;
+        };
+
+        // Función para generar PDF
+        function descargarPDF() {
+            const btn = document.getElementById('btn-print');
+            const btnText = document.getElementById('btn-text');
+            const originalText = btnText.innerText;
+            const content = document.body;
+
+            // Feedback visual
+            btnText.innerText = "Generando...";
+            btn.classList.add('opacity-50');
+            document.body.classList.add('pdf-mode');
+
+            // Configuración que fuerza el fondo blanco para evitar hojas negras
+            const opt = {
+              margin:       [0.2, 0.2, 0.2, 0.2], // Márgenes pequeños
+              filename:     'Auditoria_Financiera_GM.pdf',
+              image:        { type: 'jpeg', quality: 0.95 },
+              html2canvas:  { scale: 2, useCORS: true, backgroundColor: '#ffffff' }, // FONDO BLANCO EXPLÍCITO
+              jsPDF:        { unit: 'in', format: 'letter', orientation: 'landscape' } // CAMBIO A HORIZONTAL
+            };
+
+            // Generar y descargar
+            html2pdf().set(opt).from(content).save().then(() => {
+                // Restaurar botón
+                btnText.innerText = originalText;
+                btn.classList.remove('opacity-50');
+                document.body.classList.remove('pdf-mode');
+            }).catch(err => {
+                console.error("Error PDF:", err);
+                btnText.innerText = "Error - Intente Imprimir";
+                setTimeout(() => {
+                    btnText.innerText = originalText;
+                    btn.classList.remove('opacity-50');
+                    document.body.classList.remove('pdf-mode');
+                }, 3000);
+                // Fallback a impresión nativa si falla la librería
+                window.print();
+            });
+        }
+
+        // --- 2. LÓGICA ISR (CALIBRADA PARA PROYECCIÓN 2026 - AJUSTADA A ~900 QUINCENAL POR 12K) ---
+        // Se ajustaron los límites inferiores para alinear la carga fiscal con la realidad observada en El Contribuyente
+        const isrTable2026 = [
+            { limInf: 0.01, cuota: 0.00, porc: 0.0192 },
+            { limInf: 746.05, cuota: 14.32, porc: 0.0640 }, // Ajustado
+            { limInf: 6332.06, cuota: 371.83, porc: 0.1088 }, // Ajustado
+            { limInf: 11128.02, cuota: 893.63, porc: 0.1600 }, // Ajustado para capturar el salto en 12k/quincena (24k mes)
+            { limInf: 12935.83, cuota: 1182.88, porc: 0.1792 },
+            { limInf: 15487.72, cuota: 1640.18, porc: 0.2136 },
+            { limInf: 31236.50, cuota: 5004.12, porc: 0.2352 },
+            { limInf: 49233.01, cuota: 9236.89, porc: 0.3000 },
+            { limInf: 93993.91, cuota: 22665.17, porc: 0.3200 },
+            { limInf: 125325.21, cuota: 32691.18, porc: 0.3400 },
+            { limInf: 375975.62, cuota: 117912.32, porc: 0.3500 }
+        ];
+
+        function calcularISR(ingresoMensual) {
+            let limite = 0, cuota = 0, porcentaje = 0;
+            for (let i = 0; i < isrTable2026.length; i++) {
+                if (ingresoMensual >= isrTable2026[i].limInf) {
+                    limite = isrTable2026[i].limInf;
+                    cuota = isrTable2026[i].cuota;
+                    porcentaje = isrTable2026[i].porc;
+                } else {
+                    break;
+                }
+            }
+            let excedente = ingresoMensual - limite;
+            let impuestoMarginal = excedente * porcentaje;
+            return cuota + impuestoMarginal;
+        }
+
+        function actualizarIngresos() {
+            const ingresoInput = parseFloat(document.getElementById('ingreso').value) || 0;
+            const periodicidad = document.getElementById('periodicidad').value;
+            let ingresoMensual = 0;
+            let factorMensual = 1;
+
+            switch(periodicidad) {
+                case 'diario': 
+                    factorMensual = 30.4;
+                    break;
+                case 'semanal': 
+                    factorMensual = 30.4 / 7;
+                    break;
+                case 'quincenal': 
+                    factorMensual = 2;
+                    break;
+                case 'mensual': 
+                    factorMensual = 1;
+                    break;
+            }
+
+            // 1. Elevamos al mes según el factor exacto
+            ingresoMensual = ingresoInput * factorMensual;
+
+            // 2. Calculamos el impuesto sobre la base mensual
+            const isrMensual = calcularISR(ingresoMensual);
+            const netoMensual = ingresoMensual - isrMensual;
+            
+            // 3. Regresamos el ISR y Neto al periodo seleccionado dividiendo por el mismo factor
+            const isrMostrar = isrMensual / factorMensual;
+            const netoMostrar = netoMensual / factorMensual;
+            const ingresoMostrar = ingresoInput;
+
+            // Proyección a los 65 años (Total de ISR pagado, no ingreso)
+            const edad = parseInt(document.getElementById('edad').value) || 30;
+            const aniosFaltantes = Math.max(0, 65 - edad);
+            const proyeccionISRTotal = (isrMensual * 12) * aniosFaltantes;
+
+            // Renderizado
+            document.getElementById('res-ingreso-periodo').innerText = formatMoney(ingresoMostrar);
+            document.getElementById('res-isr').innerText = formatMoney(isrMostrar);
+            document.getElementById('res-neto').innerText = formatMoney(netoMostrar);
+            
+            // Guardamos el neto mensual real en un campo oculto para el flujo de efectivo
+            document.getElementById('hidden-neto-mensual').innerText = netoMensual;
+
+            // Corrección: Muestra el ISR Total Pagado proyectado
+            document.getElementById('res-proy-65').innerText = formatMoney(proyeccionISRTotal);
+
+            actualizarAuditoria(ingresoMensual); 
+            calcularFlujo();
+        }
+
+        // --- 3. LÓGICA FLUJO DE EFECTIVO ---
+        function calcularFlujo() {
+            const inputsGastos = document.querySelectorAll('.input-gasto');
+            let totalGastosFijosVar = 0;
+            inputsGastos.forEach(inp => totalGastosFijosVar += (parseFloat(inp.value) || 0));
+
+            const inputsHormiga = document.querySelectorAll('.input-hormiga');
+            let totalHormiga = 0;
+            inputsHormiga.forEach(inp => totalHormiga += (parseFloat(inp.value) || 0));
+
+            document.getElementById('total-hormiga').innerText = formatMoney(totalHormiga);
+
+            // Usamos el neto mensual real (oculto) para el cálculo de capacidad
+            const netoMensual = parseFloat(document.getElementById('hidden-neto-mensual').innerText) || 0;
+            const capacidad = netoMensual - (totalGastosFijosVar + totalHormiga);
+            document.getElementById('capacidad-ahorro').innerText = formatMoney(capacidad);
+
+            const porcHormiga = document.getElementById('slider-hormiga').value;
+            const ahorroHormiga = totalHormiga * (porcHormiga / 100);
+            document.getElementById('label-slider-hormiga').innerText = `Reducción: ${porcHormiga}% (+${formatMoney(ahorroHormiga)})`;
+
+            // Llamamos a la gráfica
+            actualizarGraficaInversion();
+        }
+
+        // --- 4. AUDITORÍA (CON PROTECCIÓN AUTOMÁTICA) ---
+        function actualizarAuditoria(ingresoMensual) {
+            const sumaIdeal = ingresoMensual * 120; // 10 años
+            
+            document.getElementById('ideal-vida').innerText = formatMoney(sumaIdeal);
+            document.getElementById('ideal-invalidez').innerText = formatMoney(sumaIdeal);
+            
+            checkStatus('sgmm', 2500000);
+            updateProteccionPlan(); // Asegurar que se actualice con los nuevos ingresos
+        }
+
+        function updateProteccionPlan() {
+            // Lógica: $517,000 por cada $1,500 de aportación mensual
+            const montoInv = parseInt(document.getElementById('inv-monto').value) || 0;
+            const unidades = montoInv / 1500;
+            const proteccionCalculada = unidades * 517000;
+
+            const campoVida = document.getElementById('actual-vida');
+            const campoInv = document.getElementById('actual-invalidez');
+            const labelProt = document.getElementById('label-proteccion-plan');
+
+            campoVida.value = formatMoney(proteccionCalculada);
+            campoInv.value = formatMoney(proteccionCalculada);
+            labelProt.innerText = formatMoney(proteccionCalculada);
+
+            const ideal = parseMoney(document.getElementById('ideal-vida').innerText);
+            
+            checkStatusCalculado('vida', proteccionCalculada, ideal);
+            checkStatusCalculado('invalidez', proteccionCalculada, ideal);
+        }
+
+        function checkStatusCalculado(id, actual, ideal) {
+            const el = document.getElementById(`status-${id}`);
+            if(actual >= ideal) {
+                el.innerHTML = '<span class="bg-green-100 text-green-800 text-xs px-2 py-1 rounded font-bold">Blindado</span>';
+            } else {
+                el.innerHTML = '<span class="bg-red-100 text-red-800 text-xs px-2 py-1 rounded">Vulnerable</span>';
+            }
+        }
+
+        function checkStatus(id, ideal) {
+            const actual = parseFloat(document.getElementById(`actual-${id}`).value) || 0;
+            const el = document.getElementById(`status-${id}`);
+            if(actual >= ideal) {
+                el.innerHTML = '<span class="bg-green-100 text-green-800 text-xs px-2 py-1 rounded font-bold">Blindado</span>';
+            } else {
+                el.innerHTML = '<span class="bg-red-100 text-red-800 text-xs px-2 py-1 rounded">Vulnerable</span>';
+            }
+        }
+        
+        function calcularMeta() {
+            const nec = parseFloat(document.getElementById('meta-necesario').value) || 0;
+            const ten = parseFloat(document.getElementById('meta-acumulado').value) || 0;
+            document.getElementById('meta-faltante').innerText = formatMoney(Math.max(0, nec - ten));
+        }
+
+        // --- 5. INVERSIÓN Y GRÁFICAS ---
+        let myChart = null;
+
+        function actualizarGraficaInversion() {
+            const montoBase = parseInt(document.getElementById('inv-monto').value);
+            const plazo = parseInt(document.getElementById('inv-plazo').value);
+            const deducir = document.getElementById('check-deducir').checked;
+            const tasaSeleccionada = parseFloat(document.getElementById('inv-tasa').value);
+            const edadActual = parseInt(document.getElementById('edad').value) || 30;
+
+            const totalHormiga = parseMoney(document.getElementById('total-hormiga').innerText);
+            const porcHormiga = parseFloat(document.getElementById('slider-hormiga').value) || 0;
+            const ahorroHormigaExtra = totalHormiga * (porcHormiga / 100);
+
+            // Actualizar UI
+            document.getElementById('label-inv-monto').innerText = formatMoney(montoBase);
+            document.getElementById('label-inv-tasa').innerText = tasaSeleccionada + "%";
+            document.getElementById('info-deducir').style.display = deducir ? 'block' : 'none';
+
+            updateProteccionPlan();
+
+            // Variables de simulación
+            let saldoAportacion = 0; 
+            let saldoBonos = 0;      
+            let saldoDeduccion = 0;  
+            let saldoHormiga = 0;    
+
+            let totalDevolucionesCapital = 0;
+            let totalAportadoBolsa = 0; 
+
+            const inflacionAnual = 0.04;
+            const tasaDiaria = Math.pow(1 + (tasaSeleccionada / 100), 1/365) - 1; 
+
+            const labels = [];
+            const dataSaldoTotal = [];
+            const dataAportado = [];
+
+            let aportacionMensualPlan = montoBase;
+            let totalAcumuladoFinPlazo = 0;
+
+            for (let anio = 1; anio <= (65 - edadActual); anio++) {
+                const yearLabel = edadActual + anio;
+                const enPlazo = anio <= plazo;
+
+                // Capitalización diaria
+                for(let dia=1; dia<=365; dia++) {
+                    saldoAportacion *= (1 + tasaDiaria);
+                    saldoBonos *= (1 + tasaDiaria);
+                    saldoDeduccion *= (1 + tasaDiaria);
+                    saldoHormiga *= (1 + tasaDiaria);
+                }
+
+                if (enPlazo) {
+                    // 1. Aportación al Plan (Base)
+                    const aporteAnual = aportacionMensualPlan * 12;
+                    saldoAportacion += aporteAnual;
+                    totalAportadoBolsa += aporteAnual;
+
+                    // 2. Ahorro Hormiga (Extra)
+                    const aporteHormigaAnual = ahorroHormigaExtra * 12;
+                    saldoHormiga += aporteHormigaAnual;
+                    
+                    // 3. Bono Deducibilidad
+                    if (deducir) {
+                        const devolucion = aporteAnual * 0.20; 
+                        saldoDeduccion += devolucion;
+                        totalDevolucionesCapital += devolucion;
+                    }
+
+                    // Bono Año 10 a Fin de Plazo (Mes 13 sin inflación)
+                    if (anio >= 10) {
+                        const bonoMes13 = montoBase; 
+                        saldoBonos += bonoMes13;
+                    }
+
+                    // Inflación para siguiente año
+                    aportacionMensualPlan = aportacionMensualPlan * (1 + inflacionAnual);
+                }
+
+                // Captura Saldo Fin Plazo
+                if (anio === plazo) {
+                     totalAcumuladoFinPlazo = saldoAportacion + saldoBonos + saldoDeduccion + saldoHormiga;
+                }
+
+                // Bono Lealtad (Post-Plazo)
+                if (anio > plazo && yearLabel <= 65) {
+                    const bonoLealtad = totalAcumuladoFinPlazo * 0.01;
+                    saldoBonos += bonoLealtad;
+                }
+
+                const saldoTotal = saldoAportacion + saldoBonos + saldoDeduccion + saldoHormiga;
+                labels.push(yearLabel);
+                dataSaldoTotal.push(saldoTotal);
+                
+                let aportadoHastaHoy = totalAportadoBolsa + (ahorroHormigaExtra * 12 * Math.min(anio, plazo));
+                dataAportado.push(aportadoHastaHoy);
+            }
+
+            // Estadísticas ISR (Proyección total pagado vs recuperado)
+            if (deducir) {
+                // Obtenemos el ISR MENSUAL real calculado en sección 1 (sin escalar a periodo)
+                // Para eso necesitamos recalcularlo o aproximarlo desde el input.
+                let ingMensualCalc = 0;
+                // Obtenemos el valor del input y su periodicidad nuevamente para ser precisos
+                const ingInput = parseFloat(document.getElementById('ingreso').value) || 0;
+                const per = document.getElementById('periodicidad').value;
+                let fac = 1;
+                if(per === 'diario') fac = 30.4;
+                if(per === 'semanal') fac = 30.4 / 7;
+                if(per === 'quincenal') fac = 2;
+                ingMensualCalc = ingInput * fac;
+                
+                const isrMensualReal = calcularISR(ingMensualCalc);
+                const isrTotalProyectado = isrMensualReal * 12 * plazo;
+                
+                let eficiencia = 0;
+                if (isrTotalProyectado > 0) {
+                    eficiencia = (totalDevolucionesCapital / isrTotalProyectado) * 100;
+                }
+
+                document.getElementById('stat-isr-total').innerText = formatMoney(isrTotalProyectado);
+                document.getElementById('stat-isr-recuperado').innerText = formatMoney(totalDevolucionesCapital);
+                document.getElementById('stat-isr-eficiencia').innerText = eficiencia.toFixed(1) + '%';
+            }
+
+            // Caja Fuerte
+            const cajaMonto = parseFloat(document.getElementById('caja-monto').value) || 0;
+            const cajaMeses = parseFloat(document.getElementById('caja-meses').value) || 0;
+            let cajaTotal = 0;
+            if (cajaMonto > 0) {
+                const tasaMensualCaja = 0.065 / 12;
+                cajaTotal = cajaMonto * ((Math.pow(1 + tasaMensualCaja, cajaMeses) - 1) / tasaMensualCaja);
+            }
+            document.getElementById('res-caja').innerText = formatMoney(cajaTotal);
+
+            // Totales
+            const granTotal = saldoAportacion + saldoBonos + saldoDeduccion + saldoHormiga + cajaTotal;
+            const totalAportadoFinal = totalAportadoBolsa + (ahorroHormigaExtra * 12 * plazo);
+            
+            const gananciaPlan = saldoAportacion - totalAportadoBolsa;
+            const gananciaHormiga = saldoHormiga - (ahorroHormigaExtra * 12 * plazo);
+            const gananciaTotalIntereses = gananciaPlan + gananciaHormiga;
+
+            document.getElementById('res-aportacion').innerText = formatMoney(totalAportadoFinal);
+            document.getElementById('res-ganancia').innerText = formatMoney(gananciaTotalIntereses); 
+            
+            const fondoEspecialTotal = saldoBonos + saldoDeduccion + saldoHormiga; 
+            document.getElementById('res-bonos').innerText = formatMoney(fondoEspecialTotal);
+            document.getElementById('res-total').innerText = formatMoney(granTotal);
+
+            document.getElementById('detalle-bonos').innerText = formatMoney(saldoBonos);
+            document.getElementById('detalle-deduccion').innerText = formatMoney(saldoDeduccion);
+            document.getElementById('detalle-hormiga').innerText = formatMoney(saldoHormiga);
+
+            const pensionMensual = granTotal * 0.0056;
+            const pensionVP = pensionMensual / 3;
+            document.getElementById('res-pension').innerText = formatMoney(pensionMensual);
+            document.getElementById('res-pension-vp').innerText = formatMoney(pensionVP);
+
+            renderChart(labels, dataAportado, dataSaldoTotal);
+        }
+
+        // --- 6. EVENT LISTENERS ---
+        document.addEventListener('DOMContentLoaded', () => {
+            ['ingreso', 'periodicidad', 'edad'].forEach(id => {
+                document.getElementById(id).addEventListener('input', actualizarIngresos);
+                document.getElementById(id).addEventListener('change', actualizarIngresos);
+            });
+
+            document.querySelectorAll('.input-gasto, .input-hormiga').forEach(el => {
+                el.addEventListener('input', calcularFlujo);
+            });
+            document.getElementById('slider-hormiga').addEventListener('input', calcularFlujo);
+
+            ['dependientes', 'actual-sgmm'].forEach(id => {
+                document.getElementById(id).addEventListener('input', () => actualizarAuditoria(parseFloat(document.getElementById('hidden-neto-mensual').innerText)));
+            });
+            ['meta-necesario', 'meta-acumulado'].forEach(id => {
+                document.getElementById(id).addEventListener('input', calcularMeta);
+            });
+
+            document.getElementById('inv-monto').addEventListener('input', () => actualizarGraficaInversion());
+            document.getElementById('inv-plazo').addEventListener('change', () => actualizarGraficaInversion());
+            document.getElementById('check-deducir').addEventListener('change', () => actualizarGraficaInversion());
+            document.getElementById('caja-monto').addEventListener('input', () => actualizarGraficaInversion());
+            document.getElementById('caja-meses').addEventListener('input', () => actualizarGraficaInversion());
+            document.getElementById('inv-tasa').addEventListener('input', () => actualizarGraficaInversion());
+
+            document.getElementById('slider-comfort').addEventListener('input', (e) => {
+                document.getElementById('val-slider-comfort').innerText = formatMoney(e.target.value);
+            });
+
+            actualizarIngresos();
+        });
+        
+        function renderChart(labels, aportado, saldo) {
+            const ctx = document.getElementById('financialChart').getContext('2d');
+            
+            if (myChart) {
+                myChart.destroy();
+            }
+
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Aportación Acumulada',
+                            data: aportado,
+                            borderColor: 'rgba(37, 99, 235, 0.5)',
+                            backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                            fill: true,
+                            tension: 0.4
+                        },
+                        {
+                            label: 'Valor del Fondo (Interés + Bonos)',
+                            data: saldo,
+                            borderColor: 'rgba(16, 185, 129, 1)',
+                            backgroundColor: 'rgba(16, 185, 129, 0.2)',
+                            fill: true,
+                            tension: 0.4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { position: 'top' },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            callbacks: {
+                                label: function(context) {
+                                    return context.dataset.label + ': ' + formatMoney(context.raw);
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            ticks: {
+                                callback: function(value) { return '$' + value / 1000 + 'k'; }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    </script>
+</body>
+</html>
